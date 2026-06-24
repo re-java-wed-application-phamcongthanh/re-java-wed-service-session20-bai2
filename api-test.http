@@ -1,0 +1,87 @@
+### KỊCH BẢN 1: Đăng nhập bằng tài khoản ROLE_ADMIN và xem toàn bộ tác phẩm
+# Đăng nhập bằng tài khoản admin / 123456
+POST http://localhost:8080/api/gallery/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "123456"
+}
+
+> {%
+// Lưu trữ access token của admin
+client.global.set("admin_access_token", response.body.data.accessToken);
+%}
+
+### Gọi API lấy danh sách tác phẩm nghệ thuật với quyền ROLE_ADMIN
+# Mong đợi: Thấy toàn bộ 4 tác phẩm (cả tác phẩm published và unpublished)
+GET http://localhost:8080/api/gallery/artworks
+Authorization: Bearer {{admin_access_token}}
+Content-Type: application/json
+
+
+### KỊCH BẢN 2: Đăng nhập bằng tài khoản ROLE_ARTIST và xem tác phẩm được lọc
+# Đăng nhập bằng tài khoản artist1 / 123456
+POST http://localhost:8080/api/gallery/auth/login
+Content-Type: application/json
+
+{
+  "username": "artist1",
+  "password": "123456"
+}
+
+> {%
+// Lưu trữ access token và refresh token của artist1
+client.global.set("artist1_access_token", response.body.data.accessToken);
+client.global.set("artist1_refresh_token", response.body.data.refreshToken);
+%}
+
+### Gọi API lấy danh sách tác phẩm nghệ thuật với quyền ROLE_ARTIST (artist1)
+# Mong đợi: Chỉ thấy 3 tác phẩm:
+# 1. "Mona Lisa" (Public - của artist1)
+# 2. "Starry Night" (Private/Unpublished - của chính artist1)
+# 3. "The Scream" (Public - của artist2)
+# Không được thấy: "Guernica" (Private/Unpublished - của artist2)
+GET http://localhost:8080/api/gallery/artworks
+Authorization: Bearer {{artist1_access_token}}
+Content-Type: application/json
+
+
+### KỊCH BẢN 3: Thử truy xuất dữ liệu khi không truyền Access Token
+# Mong đợi: Nhận mã lỗi 401 Unauthorized do thiếu xác thực
+GET http://localhost:8080/api/gallery/artworks
+Content-Type: application/json
+
+
+### KỊCH BẢN 4: Đăng xuất và sử dụng Access Token cũ gọi lại API
+# Gọi API Đăng xuất với token hiện tại của artist1
+POST http://localhost:8080/api/gallery/auth/logout
+Authorization: Bearer {{artist1_access_token}}
+Content-Type: application/json
+
+### Thử gọi lại API lấy danh sách tác phẩm bằng Access Token đã đăng xuất
+# Mong đợi: Nhận mã lỗi 401 Unauthorized do token đã bị thu hồi (revoked) trong cơ sở dữ liệu
+GET http://localhost:8080/api/gallery/artworks
+Authorization: Bearer {{artist1_access_token}}
+Content-Type: application/json
+
+
+### PHỤ LỤC: Kiểm tra Refresh Token hoạt động
+# Làm mới access token của artist1 bằng refresh token còn hiệu lực
+POST http://localhost:8080/api/gallery/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{artist1_refresh_token}}"
+}
+
+> {%
+// Cập nhật access token mới
+client.global.set("artist1_new_access_token", response.body.data.accessToken);
+%}
+
+### Gọi API lấy danh sách tác phẩm bằng Access Token mới
+# Mong đợi: 200 OK
+GET http://localhost:8080/api/gallery/artworks
+Authorization: Bearer {{artist1_new_access_token}}
+Content-Type: application/json
